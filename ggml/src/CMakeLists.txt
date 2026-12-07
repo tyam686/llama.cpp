@@ -353,6 +353,13 @@ endif()
 if (GGML_OPENMP_ENABLED)
     target_compile_definitions(ggml-base PRIVATE GGML_USE_OPENMP)
     target_link_libraries(ggml-base PRIVATE ${GGML_OPENMP_TARGET_C} ${GGML_OPENMP_TARGET_CXX})
+    if (NOT BUILD_SHARED_LIBS AND NOT OpenMP_C_LIB_NAMES)
+        # For GCC-like compilers OpenMP::OpenMP_C only carries compile options and
+        # no link libraries, so consumers of the static ggml library (e.g. MinGW
+        # builds, which are static by default) would fail to link with undefined
+        # references to GOMP_* symbols. Propagate the OpenMP link flag instead.
+        target_link_options(ggml-base INTERFACE "SHELL:${OpenMP_C_FLAGS}")
+    endif()
 endif()
 
 add_library(ggml

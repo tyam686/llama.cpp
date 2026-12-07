@@ -1367,13 +1367,28 @@ void write_output_files() {
             }
 
             src << "const uint64_t " << name << "_len = " << data.size() << ";\n";
-            src << "const unsigned char " << name << "_data[" << data.size() << "] = {\n" << std::hex;
+            // Note: the array is declared with one extra element so the string
+            // literal's implicit terminating null character fits ("if there is
+            // room"). The runtime length is always taken from name_len.
+            src << "const unsigned char " << name << "_data[" << data.size() + 1 << "] =\n";
             auto bytes = reinterpret_cast<const uint8_t*>(data.data());
-            for (size_t i = 0; i < data.size(); ++i) {
-                src << "0x" << static_cast<int>(bytes[i]) << ",";
-                if ((i + 1) % 12 == 0) src << "\n";
+            // Emit the SPIR-V data as concatenated string literals instead of a
+            // comma-separated brace list. Compilers (most notably GCC) build an AST
+            // node for every initializer-list element, which can require several GB
+            // of RAM for large shaders (e.g. mul_mm.comp -> 94 MB generated file),
+            // while string literals are parsed cheaply.
+            static const char hex_digits[] = "0123456789abcdef";
+            for (size_t i = 0; i < data.size(); i += 64) {
+                size_t chunk = data.size() - i;
+                if (chunk > 64) chunk = 64;
+                src << "\"";
+                for (size_t j = 0; j < chunk; ++j) {
+                    const uint8_t b = bytes[i + j];
+                    src << "\\x" << hex_digits[b >> 4] << hex_digits[b & 0xf];
+                }
+                src << "\"\n";
             }
-            src << std::dec << "\n};\n\n";
+            src << ";\n\n";
         }
     }
 
